@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseBI — Interactive Sales Analytics Dashboard</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- PapaParse CDN (CSV / TSV Parsing) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <!-- SheetJS CDN (XLSX / XLS Parsing) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    /* Custom scrollbars for refined executive feel */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+
+    /* Smooth drag-and-drop highlight */
+    .drop-active {
+      border-color: #4f46e5 !important;
+      background-color: rgba(79, 70, 229, 0.08) !important;
+    }
+
+    /* Glassmorphic sticky header */
+    .header-blur {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    /* Heatmap cell hover lift */
+    .hm-cell {
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .hm-cell:hover {
+      transform: scale(1.04);
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen transition-colors duration-200">
+
+  <!-- Toast Notification Container (replaces alert()) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Header & Upload Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800 bg-white/85 dark:bg-slate-900/85 header-blur">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Brand & Status -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+                PulseBI Sales Analytics
+              </h1>
+              <div id="datasetStatusBadge" class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 font-medium border border-emerald-200/70 dark:border-emerald-800/50">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  Sample Data
+                </span>
+                <span id="statusRowCount">0 rows</span>
+                <span>•</span>
+                <span id="statusDateRange">—</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mobile Theme Toggle -->
+          <button id="themeToggleMobile" title="Toggle Dark/Light Mode" class="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <svg class="w-5 h-5 dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+            <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/></svg>
+          </button>
+        </div>
+
+        <!-- Action Buttons & Compact Upload Trigger -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="downloadSampleBtn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+            Sample CSV
+          </button>
+          <button id="exportFilteredBtn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+            Export Filtered CSV
+          </button>
+          <button id="resetSampleBtn" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+            Reset
+          </button>
+          <label for="fileInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/25 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z"/></svg>
+            Upload Dataset
+          </label>
+          <input id="fileInput" type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" class="hidden" />
+
+          <!-- Desktop Theme Toggle -->
+          <button id="themeToggleDesktop" title="Toggle Dark/Light Mode" class="hidden lg:inline-flex p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <svg class="w-4 h-4 dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/></svg>
+            <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Prominent Drag & Drop Upload Banner -->
+    <div id="dropZone" class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 sm:p-5 transition-all cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-4 text-center sm:text-left">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12l-3-3m0 0l-3 3m3-3v6m-1.5-15H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">
+            Drag & drop your dataset here, or <span class="text-indigo-600 dark:text-indigo-400 underline underline-offset-2">browse files</span>
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Supports <span class="font-medium">.csv, .tsv, .txt, .xlsx, .xls</span> • Expected headers:
+            <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">order date</code>
+            <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">region</code>
+            <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">products</code>
+            <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">sales amount</code>
+            (case-insensitive, flexible spacing)
+          </p>
+        </div>
+      </div>
+      <div id="columnMapFeedback" class="text-xs text-slate-500 dark:text-slate-400 shrink-0 hidden sm:block text-right">
+        <span class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          4/4 columns mapped
+        </span>
+      </div>
+    </div>
+
+    <!-- 2. Slicers & Timelines Panel -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z"/></svg>
+          <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">Slicers & Timeline Controls</h2>
+          <span id="activeFilterCount" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">0 active</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Quick Timeframe Pills -->
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-medium" id="quickTimeframeGroup">
+            <button data-range="all" class="tf-pill px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">All Time</button>
+            <button data-range="ytd" class="tf-pill px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">YTD</button>
+            <button data-range="90d" class="tf-pill px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">Last 90D</button>
+            <button data-range="30d" class="tf-pill px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">Last 30D</button>
+          </div>
+
+          <!-- Granularity Toggle -->
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-medium" id="granularityGroup">
+            <button data-gran="monthly" class="gran-pill px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">Monthly</button>
+            <button data-gran="quarterly" class="gran-pill px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">Quarterly</button>
+            <button data-gran="yearly" class="gran-pill px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">Yearly</button>
+          </div>
+
+          <button id="clearFiltersBtn" class="px-3 py-1.5 text-xs font-medium rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-transparent hover:border-rose-200 dark:hover:border-rose-800 transition">
+            Clear All Filters
+          </button>
+        </div>
+      </div>
+
+      <!-- Filter Inputs Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <!-- Start Date -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Start Date</label>
+          <input id="filterStartDate" type="date" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <!-- End Date -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">End Date</label>
+          <input id="filterEndDate" type="date" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <!-- Region Multi-Select Dropdown -->
+        <div class="relative" id="regionDropdownWrapper">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Region</label>
+          <button id="regionDropdownBtn" type="button" class="w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left">
+            <span id="regionDropdownLabel" class="truncate">All Regions</span>
+            <svg class="w-4 h-4 text-slate-400 shrink-0 ml-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>
+          </button>
+          <div id="regionDropdownMenu" class="hidden absolute z-40 mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-2 max-h-56 overflow-y-auto space-y-1"></div>
+        </div>
+        <!-- Products Multi-Select Dropdown -->
+        <div class="relative" id="productDropdownWrapper">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Products</label>
+          <button id="productDropdownBtn" type="button" class="w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-left">
+            <span id="productDropdownLabel" class="truncate">All Products</span>
+            <svg class="w-4 h-4 text-slate-400 shrink-0 ml-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>
+          </button>
+          <div id="productDropdownMenu" class="hidden absolute z-40 mt-1.5 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-2 max-h-56 overflow-y-auto space-y-1"></div>
+        </div>
+        <!-- Search -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Search</label>
+          <input id="filterSearch" type="text" placeholder="Region or product..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <!-- Min / Max Sales -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Min $</label>
+            <input id="filterMinSales" type="number" placeholder="0" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Max $</label>
+            <input id="filterMaxSales" type="number" placeholder="Any" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 5 KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <!-- KPI 1: Total Sales -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Sales</span>
+          <span class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </span>
+        </div>
+        <div id="kpiTotalSales" class="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 tracking-tight">$0</div>
+        <div id="kpiSalesGrowth" class="mt-2 flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+          <span>— vs prior period</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Total Orders -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Orders</span>
+          <span class="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z"/></svg>
+          </span>
+        </div>
+        <div id="kpiTotalOrders" class="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 tracking-tight">0</div>
+        <div id="kpiOrdersSub" class="mt-2 text-xs text-slate-500 dark:text-slate-400">Transactions in selection</div>
+      </div>
+
+      <!-- KPI 3: Average Order Value (AOV) -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Avg Order Value</span>
+          <span class="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941"/></svg>
+          </span>
+        </div>
+        <div id="kpiAOV" class="text-2xl font-extrabold text-slate-900 dark:text-white mt-2 tracking-tight">$0</div>
+        <div id="kpiAOVSub" class="mt-2 text-xs text-slate-500 dark:text-slate-400">Median: $0</div>
+      </div>
+
+      <!-- KPI 4: Top Performing Region -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Top Region</span>
+          <span class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582"/></svg>
+          </span>
+        </div>
+        <div id="kpiTopRegion" class="text-xl font-extrabold text-slate-900 dark:text-white mt-2 truncate">—</div>
+        <div id="kpiTopRegionSub" class="mt-2 text-xs text-slate-500 dark:text-slate-400">$0 (0% share)</div>
+      </div>
+
+      <!-- KPI 5: Top Performing Product -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Top Product</span>
+          <span class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z"/></svg>
+          </span>
+        </div>
+        <div id="kpiTopProduct" class="text-xl font-extrabold text-slate-900 dark:text-white mt-2 truncate">—</div>
+        <div id="kpiTopProductSub" class="mt-2 text-xs text-slate-500 dark:text-slate-400">$0 (0% share)</div>
+      </div>
+    </section>
+
+    <!-- 4. 5 Advanced Visuals -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Visual 1: Sales Trend & 3-Period Moving Average -->
+      <div class="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Sales Trend & Moving Average</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Revenue over time with 3-period rolling average overlay</p>
+          </div>
+          <span id="trendGranBadge" class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">Monthly</span>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Visual 2: Regional Sales Distribution -->
+      <div class="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm flex flex-col">
+        <div class="mb-4">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Regional Distribution</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Revenue contribution & % share by region</p>
+        </div>
+        <div class="relative h-72 w-full flex items-center justify-center">
+          <canvas id="regionChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Visual 3: Product Performance & Pareto (80/20) Combo Chart -->
+      <div class="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm flex flex-col">
+        <div class="mb-4">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Product Performance & Pareto (80/20)</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Ranked product sales bars with cumulative revenue % curve</p>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="paretoChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Visual 5: Seasonality Analysis (Stacked Bar by Region per Quarter/Month) -->
+      <div class="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm flex flex-col">
+        <div class="mb-4">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Regional Seasonality Analysis</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Stacked sales mix across calendar months by region</p>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="seasonalityChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Visual 4: Region × Product Performance Heatmap -->
+      <div class="lg:col-span-12 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Region × Product Performance Heatmap</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Color intensity highlights top revenue intersections and whitespace opportunities</p>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Low</span>
+            <div class="w-24 h-2.5 rounded-full bg-gradient-to-r from-indigo-50 via-indigo-400 to-indigo-800"></div>
+            <span>High</span>
+          </div>
+        </div>
+        <div id="heatmapContainer" class="overflow-x-auto"></div>
+      </div>
+    </section>
+
+    <!-- 5. Deep Analytics & Automated Executive Insights -->
+    <section class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Automated Executive Insights</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Dynamically computed diagnostics from your currently filtered dataset</p>
+        </div>
+      </div>
+      <div id="insightsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- Tabbed Data Table: Raw Transactions & Summary Pivot -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-2">
+          <button id="tabRawBtn" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 text-white transition">Raw Transactions</button>
+          <button id="tabPivotBtn" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Summary Pivot (Region × Product)</button>
+        </div>
+        <div id="tableControls" class="flex items-center gap-2">
+          <span id="tableMetaText" class="text-xs text-slate-500 dark:text-slate-400">Showing 0 rows</span>
+        </div>
+      </div>
+
+      <!-- Raw Table View -->
+      <div id="rawTableView">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 uppercase tracking-wider text-[11px] font-semibold">
+              <tr>
+                <th data-sort="orderDate" class="sort-th px-5 py-3 cursor-pointer hover:text-indigo-600 select-none">Order Date <span class="sort-icon ml-1">↕</span></th>
+                <th data-sort="region" class="sort-th px-5 py-3 cursor-pointer hover:text-indigo-600 select-none">Region <span class="sort-icon ml-1">↕</span></th>
+                <th data-sort="products" class="sort-th px-5 py-3 cursor-pointer hover:text-indigo-600 select-none">Products <span class="sort-icon ml-1">↕</span></th>
+                <th data-sort="salesAmount" class="sort-th px-5 py-3 text-right cursor-pointer hover:text-indigo-600 select-none">Sales Amount <span class="sort-icon ml-1">↕</span></th>
+                <th class="px-5 py-3 text-center">Flag</th>
+              </tr>
+            </thead>
+            <tbody id="rawTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+        <!-- Pagination -->
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <div class="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+            <span>Rows per page:</span>
+            <select id="rowsPerPageSelect" class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+              <option value="10">10</option>
+              <option value="25" selected>25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="prevPageBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition">Prev</button>
+            <span id="pageInfoText" class="text-slate-600 dark:text-slate-300 font-medium">Page 1 of 1</span>
+            <button id="nextPageBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pivot Table View -->
+      <div id="pivotTableView" class="hidden overflow-x-auto p-4"></div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-400 dark:text-slate-500 py-4">
+      PulseBI Interactive Sales Analytics Dashboard • Runs 100% client-side in your browser
+    </footer>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL STATE & CONFIGURATION
+    // =========================================================================
+    let rawDataset = [];       // Full normalized dataset
+    let filteredDataset = [];  // Dataset after applying slicers
+    let currentDatasetName = 'Sample Data (2025–2026)';
+    let granularity = 'monthly'; // 'monthly' | 'quarterly' | 'yearly'
+    let selectedRegions = new Set();
+    let selectedProducts = new Set();
+    let sortCol = 'orderDate';
+    let sortDir = 'desc';
+    let currentPage = 1;
+    let rowsPerPage = 25;
+    let outlierThresholdHigh = Infinity;
+    let charts = {};
+
+    const PALETTE = [
+      '#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899',
+      '#8b5cf6', '#14b8a6', '#f43f5e', '#64748b', '#84cc16'
+    ];
+
+    const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    // =========================================================================
+    // 2. SAMPLE DATA GENERATOR (160 realistic rows spanning 2025–2026)
+    // =========================================================================
+    function generateSampleData() {
+      const regions = ['North America', 'Europe', 'Asia Pacific', 'Latin America', 'Middle East'];
+      const products = [
+        'Enterprise Suite',
+        'Cloud Analytics Pro',
+        'AI Automation Hub',
+        'Security Shield',
+        'Data Pipeline Connector',
+        'Collaboration Workspace',
+        'Mobile BI Add-on'
+      ];
+      const basePrices = {
+        'Enterprise Suite': 14500,
+        'Cloud Analytics Pro': 8200,
+        'AI Automation Hub': 11200,
+        'Security Shield': 6400,
+        'Data Pipeline Connector': 4900,
+        'Collaboration Workspace': 3500,
+        'Mobile BI Add-on': 2100
+      };
+      const regionMult = {
+        'North America': 1.25,
+        'Europe': 1.05,
+        'Asia Pacific': 0.95,
+        'Latin America': 0.72,
+        'Middle East': 0.85
+      };
+
+      const rows = [];
+      let seed = 42;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+
+      for (let i = 0; i < 160; i++) {
+        const year = i < 72 ? 2025 : 2026;
+        const month = Math.floor(rand() * 12);
+        const day = Math.floor(rand() * 28) + 1;
+        const orderDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+        // Slight weighting for realistic distribution
+        const region = regions[Math.floor(Math.pow(rand(), 1.15) * regions.length)];
+        const product = products[Math.floor(Math.pow(rand(), 1.1) * products.length)];
+
+        // Add seasonality boost in Q4 (Oct-Dec) and mild growth in 2026
+        const seasonBoost = month >= 9 ? 1.28 : (month <= 1 ? 0.88 : 1.0);
+        const yearBoost = year === 2026 ? 1.14 : 1.0;
+        const noise = 0.65 + rand() * 0.75;
+
+        let salesAmount = Math.round(basePrices[product] * regionMult[region] * seasonBoost * yearBoost * noise);
+
+        // Inject a few realistic high-value outlier deals
+        if (i === 18 || i === 95 || i === 142) {
+          salesAmount = Math.round(salesAmount * 2.4);
+        }
+
+        rows.push({ orderDate, region, products: product, salesAmount });
+      }
+      return rows;
+    }
+
+    // =========================================================================
+    // 3. UTILITIES: FORMATTING, TOASTS & DATE PARSING
+    // =========================================================================
+    function fmtCurrency(val, compact = false) {
+      if (isNaN(val)) return '$0';
+      if (compact && Math.abs(val) >= 1000000) {
+        return '$' + (val / 1000000).toFixed(2) + 'M';
+      }
+      if (compact && Math.abs(val) >= 1000) {
+        return '$' + (val / 1000).toFixed(1) + 'K';
+      }
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: 0
+      }).format(val);
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'warning'
+        ? 'bg-amber-500 text-white'
+        : 'bg-slate-900 dark:bg-indigo-600 text-white';
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 ${colors}`;
+      toast.innerHTML = `<span class="flex-1">${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function parseFlexibleDate(raw) {
+      if (!raw) return null;
+      if (raw instanceof Date && !isNaN(raw)) {
+        return raw.toISOString().slice(0, 10);
+      }
+      // Handle Excel serial date numbers
+      if (typeof raw === 'number' && raw > 25000 && raw < 60000) {
+        const utc = new Date(Math.round((raw - 25569) * 86400 * 1000));
+        return utc.toISOString().slice(0, 10);
+      }
+      const str = String(raw).trim();
+      const d = new Date(str);
+      if (!isNaN(d)) return d.toISOString().slice(0, 10);
+      // Try DD/MM/YYYY or DD-MM-YYYY
+      const m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m) {
+        const dt = new Date(`${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
+        if (!isNaN(dt)) return dt.toISOString().slice(0, 10);
+      }
+      return null;
+    }
+
+    function normalizeHeader(h) {
+      return String(h || '').toLowerCase().replace(/[\s_\-]+/g, ' ').trim();
+    }
+
+    function normalizeSales(val) {
+      if (typeof val === 'number') return val;
+      const cleaned = String(val || '').replace(/[^0-9.\-]/g, '');
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? NaN : num;
+    }
+
+    // =========================================================================
+    // 4. FILE UPLOAD & PARSING (CSV, TSV, TXT, XLSX, XLS)
+    // =========================================================================
+    function handleFileUpload(file) {
+      if (!file) return;
+      const ext = file.name.split('.').pop().toLowerCase();
+
+      if (ext === 'xlsx' || ext === 'xls') {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const wb = XLSX.read(data, { type: 'array', cellDates: true });
+            const firstSheet = wb.Sheets[wb.SheetNames[0]];
+            const jsonRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+            processUploadedRows(jsonRows, file.name);
+          } catch (err) {
+            showToast('Failed to parse Excel file: ' + err.message, 'error');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      } else if (ext === 'csv' || ext === 'tsv' || ext === 'txt') {
+        Papa.parse(file, {
+          header: true,
+          skipEmptyLines: true,
+          delimiter: ext === 'tsv' ? '\t' : '',
+          complete: (results) => {
+            processUploadedRows(results.data, file.name);
+          },
+          error: (err) => {
+            showToast('Failed to parse file: ' + err.message, 'error');
+          }
+        });
+      } else {
+        showToast('Unsupported format. Please upload CSV, TSV, TXT, XLSX, or XLS.', 'error');
+      }
+    }
+
+    function processUploadedRows(rows, fileName) {
+      if (!rows || !rows.length) {
+        showToast('The uploaded file appears to be empty.', 'error');
+        return;
+      }
+      const headers = Object.keys(rows[0]);
+      const findKey = (aliases) => headers.find(h => aliases.includes(normalizeHeader(h)));
+
+      const dateKey = findKey(['order date', 'date', 'orderdate', 'transaction date']);
+      const regionKey = findKey(['region', 'territory', 'area', 'market']);
+      const productKey = findKey(['products', 'product', 'product name', 'item', 'category']);
+      const salesKey = findKey(['sales amount', 'sales', 'amount', 'revenue', 'total', 'salesamount']);
+
+      const missing = [];
+      if (!dateKey) missing.push('order date');
+      if (!regionKey) missing.push('region');
+      if (!productKey) missing.push('products');
+      if (!salesKey) missing.push('sales amount');
+
+      if (missing.length > 0) {
+        showToast(`Missing required column(s): ${missing.join(', ')}.`, 'error');
+        return;
+      }
+
+      const parsed = [];
+      for (const r of rows) {
+        const orderDate = parseFlexibleDate(r[dateKey]);
+        const region = String(r[regionKey] || '').trim();
+        const products = String(r[productKey] || '').trim();
+        const salesAmount = normalizeSales(r[salesKey]);
+        if (orderDate && region && products && !isNaN(salesAmount)) {
+          parsed.push({ orderDate, region, products, salesAmount });
+        }
+      }
+
+      if (!parsed.length) {
+        showToast('No valid data rows found after parsing.', 'error');
+        return;
+      }
+
+      rawDataset = parsed;
+      currentDatasetName = fileName;
+      selectedRegions.clear();
+      selectedProducts.clear();
+      document.getElementById('columnMapFeedback').innerHTML = `
+        <span class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Mapped: ${fileName} (4/4)
+        </span>`;
+      populateSlicers();
+      resetFilterInputs();
+      applyFilters();
+      showToast(`Loaded ${parsed.length.toLocaleString()} rows from "${fileName}".`, 'success');
+    }
+
+    // =========================================================================
+    // 5. SLICERS, FILTERS & TIMELINE LOGIC
+    // =========================================================================
+    function populateSlicers() {
+      const regions = [...new Set(rawDataset.map(d => d.region))].sort();
+      const products = [...new Set(rawDataset.map(d => d.products))].sort();
+
+      buildCheckboxMenu('regionDropdownMenu', regions, selectedRegions, 'regionDropdownLabel', 'All Regions');
+      buildCheckboxMenu('productDropdownMenu', products, selectedProducts, 'productDropdownLabel', 'All Products');
+    }
+
+    function buildCheckboxMenu(menuId, items, stateSet, labelId, defaultLabel) {
+      const menu = document.getElementById(menuId);
+      menu.innerHTML = '';
+
+      const allRow = document.createElement('label');
+      allRow.className = 'flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer text-xs font-semibold border-b border-slate-100 dark:border-slate-700 mb-1';
+      const allCb = document.createElement('input');
+      allCb.type = 'checkbox';
+      allCb.checked = stateSet.size === 0;
+      allCb.className = 'rounded text-indigo-600 focus:ring-indigo-500';
+      allCb.addEventListener('change', () => {
+        stateSet.clear();
+        menu.querySelectorAll('.item-cb').forEach(cb => cb.checked = false);
+        allCb.checked = true;
+        document.getElementById(labelId).textContent = defaultLabel;
+        applyFilters();
+      });
+      allRow.append(allCb, document.createTextNode(defaultLabel));
+      menu.appendChild(allRow);
+
+      items.forEach(item => {
+        const row = document.createElement('label');
+        row.className = 'flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer text-xs';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'item-cb rounded text-indigo-600 focus:ring-indigo-500';
+        cb.checked = stateSet.has(item);
+        cb.addEventListener('change', () => {
+          if (cb.checked) stateSet.add(item);
+          else stateSet.delete(item);
+          allCb.checked = stateSet.size === 0;
+          document.getElementById(labelId).textContent =
+            stateSet.size === 0 ? defaultLabel :
+            stateSet.size === 1 ? [...stateSet][0] : `${stateSet.size} selected`;
+          applyFilters();
+        });
+        row.append(cb, document.createTextNode(item));
+        menu.appendChild(row);
+      });
+    }
+
+    function resetFilterInputs() {
+      const dates = rawDataset.map(d => d.orderDate).sort();
+      document.getElementById('filterStartDate').value = dates[0] || '';
+      document.getElementById('filterEndDate').value = dates[dates.length - 1] || '';
+      document.getElementById('filterSearch').value = '';
+      document.getElementById('filterMinSales').value = '';
+      document.getElementById('filterMaxSales').value = '';
+      selectedRegions.clear();
+      selectedProducts.clear();
+      populateSlicers();
+      document.getElementById('regionDropdownLabel').textContent = 'All Regions';
+      document.getElementById('productDropdownLabel').textContent = 'All Products';
+      setActivePill('.tf-pill', 'all');
+    }
+
+    function setActivePill(selector, activeVal) {
+      document.querySelectorAll(selector).forEach(btn => {
+        const match = (btn.dataset.range || btn.dataset.gran) === activeVal;
+        btn.className = btn.className.replace(/bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm/g, '').trim();
+        if (match) {
+          btn.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-300', 'shadow-sm');
+          btn.classList.remove('text-slate-600', 'dark:text-slate-300');
+        } else {
+          btn.classList.add('text-slate-600', 'dark:text-slate-300');
+        }
+      });
+    }
+
+    function applyFilters() {
+      const startDate = document.getElementById('filterStartDate').value;
+      const endDate = document.getElementById('filterEndDate').value;
+      const search = document.getElementById('filterSearch').value.trim().toLowerCase();
+      const minSales = parseFloat(document.getElementById('filterMinSales').value);
+      const maxSales = parseFloat(document.getElementById('filterMaxSales').value);
+
+      filteredDataset = rawDataset.filter(row => {
+        if (startDate && row.orderDate < startDate) return false;
+        if (endDate && row.orderDate > endDate) return false;
+        if (selectedRegions.size > 0 && !selectedRegions.has(row.region)) return false;
+        if (selectedProducts.size > 0 && !selectedProducts.has(row.products)) return false;
+        if (!isNaN(minSales) && row.salesAmount < minSales) return false;
+        if (!isNaN(maxSales) && row.salesAmount > maxSales) return false;
+        if (search && !row.region.toLowerCase().includes(search) && !row.products.toLowerCase().includes(search) && !row.orderDate.includes(search)) {
+          return false;
+        }
+        return true;
+      });
+
+      // Compute IQR outlier threshold
+      const sortedVals = filteredDataset.map(d => d.salesAmount).sort((a, b) => a - b);
+      if (sortedVals.length >= 4) {
+        const q1 = sortedVals[Math.floor(sortedVals.length * 0.25)];
+        const q3 = sortedVals[Math.floor(sortedVals.length * 0.75)];
+        outlierThresholdHigh = q3 + 1.5 * (q3 - q1);
+      } else {
+        outlierThresholdHigh = Infinity;
+      }
+
+      // Active filter count badge
+      let activeCount = 0;
+      if (selectedRegions.size > 0) activeCount++;
+      if (selectedProducts.size > 0) activeCount++;
+      if (search) activeCount++;
+      if (!isNaN(minSales) || !isNaN(maxSales)) activeCount++;
+      const badge = document.getElementById('activeFilterCount');
+      if (activeCount > 0) {
+        badge.textContent = `${activeCount} active`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      currentPage = 1;
+      updateHeaderStatus();
+      updateKPIs();
+      renderAllCharts();
+      renderHeatmap();
+      renderInsights();
+      renderRawTable();
+      renderPivotTable();
+    }
+
+    function updateHeaderStatus() {
+      document.getElementById('statusRowCount').textContent = `${filteredDataset.length.toLocaleString()} / ${rawDataset.length.toLocaleString()} rows`;
+      if (filteredDataset.length > 0) {
+        const dates = filteredDataset.map(d => d.orderDate).sort();
+        document.getElementById('statusDateRange').textContent = `${dates[0]} → ${dates[dates.length - 1]}`;
+      } else {
+        document.getElementById('statusDateRange').textContent = 'No records';
+      }
+    }
+
+    // =========================================================================
+    // 6. 5 KPI CARDS
+    // =========================================================================
+    function updateKPIs() {
+      const totalSales = filteredDataset.reduce((s, r) => s + r.salesAmount, 0);
+      const totalOrders = filteredDataset.length;
+      const aov = totalOrders ? totalSales / totalOrders : 0;
+
+      // Median order value
+      const sortedSales = filteredDataset.map(d => d.salesAmount).sort((a, b) => a - b);
+      const median = sortedSales.length ? sortedSales[Math.floor(sortedSales.length / 2)] : 0;
+
+      // Period-over-period growth (first half vs second half of filtered timeframe)
+      const byDate = [...filteredDataset].sort((a, b) => a.orderDate.localeCompare(b.orderDate));
+      const mid = Math.floor(byDate.length / 2);
+      const firstHalf = byDate.slice(0, mid).reduce((s, r) => s + r.salesAmount, 0);
+      const secondHalf = byDate.slice(mid).reduce((s, r) => s + r.salesAmount, 0);
+      const growth = firstHalf > 0 ? ((secondHalf - firstHalf) / firstHalf) * 100 : 0;
+
+      // Top Region
+      const regMap = {};
+      filteredDataset.forEach(r => regMap[r.region] = (regMap[r.region] || 0) + r.salesAmount);
+      const topRegEntry = Object.entries(regMap).sort((a, b) => b[1] - a[1])[0];
+
+      // Top Product
+      const prodMap = {};
+      filteredDataset.forEach(r => prodMap[r.products] = (prodMap[r.products] || 0) + r.salesAmount);
+      const topProdEntry = Object.entries(prodMap).sort((a, b) => b[1] - a[1])[0];
+
+      document.getElementById('kpiTotalSales').textContent = fmtCurrency(totalSales);
+      const growthEl = document.getElementById('kpiSalesGrowth');
+      if (byDate.length >= 2 && firstHalf > 0) {
+        const isPos = growth >= 0;
+        growthEl.className = `mt-2 flex items-center gap-1 text-xs font-semibold ${isPos ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`;
+        growthEl.textContent = `${isPos ? '▲' : '▼'} ${Math.abs(growth).toFixed(1)}% (2nd half vs 1st half)`;
+      } else {
+        growthEl.className = 'mt-2 text-xs text-slate-400';
+        growthEl.textContent = 'Insufficient period data';
+      }
+
+      document.getElementById('kpiTotalOrders').textContent = totalOrders.toLocaleString();
+      document.getElementById('kpiAOV').textContent = fmtCurrency(aov);
+      document.getElementById('kpiAOVSub').textContent = `Median: ${fmtCurrency(median)}`;
+
+      if (topRegEntry) {
+        const share = totalSales ? (topRegEntry[1] / totalSales * 100).toFixed(1) : 0;
+        document.getElementById('kpiTopRegion').textContent = topRegEntry[0];
+        document.getElementById('kpiTopRegionSub').textContent = `${fmtCurrency(topRegEntry[1], true)} (${share}% share)`;
+      } else {
+        document.getElementById('kpiTopRegion').textContent = '—';
+        document.getElementById('kpiTopRegionSub').textContent = '$0 (0% share)';
+      }
+
+      if (topProdEntry) {
+        const share = totalSales ? (topProdEntry[1] / totalSales * 100).toFixed(1) : 0;
+        document.getElementById('kpiTopProduct').textContent = topProdEntry[0];
+        document.getElementById('kpiTopProductSub').textContent = `${fmtCurrency(topProdEntry[1], true)} (${share}% share)`;
+      } else {
+        document.getElementById('kpiTopProduct').textContent = '—';
+        document.getElementById('kpiTopProductSub').textContent = '$0 (0% share)';
+      }
+    }
+
+    // =========================================================================
+    // 7. 5 ADVANCED VISUALS (Chart.js + Custom Matrix Heatmap)
+    // =========================================================================
+    function isDark() {
+      return document.documentElement.classList.contains('dark');
+    }
+
+    function getThemeColors() {
+      return {
+        text: isDark() ? '#94a3b8' : '#475569',
+        grid: isDark() ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.2)'
+      };
+    }
+
+    function getPeriodKey(dateStr) {
+      const y = dateStr.slice(0, 4);
+      const m = parseInt(dateStr.slice(5, 7), 10);
+      if (granularity === 'yearly') return y;
+      if (granularity === 'quarterly') return `${y} Q${Math.ceil(m / 3)}`;
+      return `${y}-${String(m).padStart(2, '0')}`;
+    }
+
+    function renderAllCharts() {
+      const tc = getThemeColors();
+      Chart.defaults.font.family = 'Inter, sans-serif';
+      Chart.defaults.color = tc.text;
+
+      renderTrendChart(tc);
+      renderRegionChart(tc);
+      renderParetoChart(tc);
+      renderSeasonalityChart(tc);
+    }
+
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        charts[key] = null;
+      }
+    }
+
+    // Visual 1: Trend + 3-Period Moving Average
+    function renderTrendChart(tc) {
+      destroyChart('trend');
+      document.getElementById('trendGranBadge').textContent =
+        granularity.charAt(0).toUpperCase() + granularity.slice(1);
+
+      const map = {};
+      filteredDataset.forEach(r => {
+        const k = getPeriodKey(r.orderDate);
+        map[k] = (map[k] || 0) + r.salesAmount;
+      });
+      const labels = Object.keys(map).sort();
+      const values = labels.map(l => map[l]);
+      const ma = values.map((_, idx) => {
+        const start = Math.max(0, idx - 2);
+        const slice = values.slice(start, idx + 1);
+        return Math.round(slice.reduce((a, b) => a + b, 0) / slice.length);
+      });
+
+      const ctx = document.getElementById('trendChart').getContext('2d');
+      charts.trend = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Sales Amount',
+              data: values,
+              borderColor: '#4f46e5',
+              backgroundColor: 'rgba(79, 70, 229, 0.12)',
+              fill: true,
+              tension: 0.35,
+              borderWidth: 2.5,
+              pointRadius: 3.5,
+              pointHoverRadius: 6
+            },
+            {
+              label: '3-Period Moving Avg',
+              data: ma,
+              borderColor: '#f59e0b',
+              borderDash: [5, 5],
+              fill: false,
+              tension: 0.35,
+              borderWidth: 2,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            tooltip: {
+              callbacks: { label: c => `${c.dataset.label}: ${fmtCurrency(c.raw)}` }
+            }
+          },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              grid: { color: tc.grid },
+              ticks: { callback: v => fmtCurrency(v, true) }
+            }
+          }
+        }
+      });
+    }
+
+    // Visual 2: Regional Sales Distribution (Doughnut)
+    function renderRegionChart(tc) {
+      destroyChart('region');
+      const map = {};
+      filteredDataset.forEach(r => map[r.region] = (map[r.region] || 0) + r.salesAmount);
+      const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
+      const total = entries.reduce((s, e) => s + e[1], 0);
+
+      const ctx = document.getElementById('regionChart').getContext('2d');
+      charts.region = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: entries.map(e => e[0]),
+          datasets: [{
+            data: entries.map(e => e[1]),
+            backgroundColor: PALETTE,
+            borderWidth: 2,
+            borderColor: isDark() ? '#0f172a' : '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: c => {
+                  const pct = total ? ((c.raw / total) * 100).toFixed(1) : 0;
+                  return `${c.label}: ${fmtCurrency(c.raw)} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Visual 3: Product Performance & Pareto (80/20) Combo Chart
+    function renderParetoChart(tc) {
+      destroyChart('pareto');
+      const map = {};
+      filteredDataset.forEach(r => map[r.products] = (map[r.products] || 0) + r.salesAmount);
+      const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
+      const total = entries.reduce((s, e) => s + e[1], 0);
+      let running = 0;
+      const cumPct = entries.map(e => {
+        running += e[1];
+        return total ? Math.round((running / total) * 1000) / 10 : 0;
+      });
+
+      const ctx = document.getElementById('paretoChart').getContext('2d');
+      charts.pareto = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: entries.map(e => e[0]),
+          datasets: [
+            {
+              label: 'Sales Amount',
+              data: entries.map(e => e[1]),
+              backgroundColor: '#6366f1',
+              borderRadius: 6,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Cumulative %',
+              data: cumPct,
+              type: 'line',
+              borderColor: '#10b981',
+              backgroundColor: '#10b981',
+              tension: 0.25,
+              borderWidth: 2.5,
+              pointRadius: 3.5,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: c => c.datasetIndex === 0
+                  ? `Sales: ${fmtCurrency(c.raw)}`
+                  : `Cumulative: ${c.raw}%`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxRotation: 25, font: { size: 10 } } },
+            y: { grid: { color: tc.grid }, ticks: { callback: v => fmtCurrency(v, true) } },
+            y1: {
+              position: 'right',
+              min: 0,
+              max: 100,
+              grid: { display: false },
+              ticks: { callback: v => v + '%' }
+            }
+          }
+        }
+      });
+    }
+
+    // Visual 5: Regional Seasonality Analysis (Stacked Bar by Month)
+    function renderSeasonalityChart(tc) {
+      destroyChart('seasonality');
+      const regions = [...new Set(filteredDataset.map(d => d.region))].sort();
+      const datasets = regions.map((reg, i) => {
+        const monthly = new Array(12).fill(0);
+        filteredDataset.forEach(r => {
+          if (r.region === reg) {
+            const mIdx = parseInt(r.orderDate.slice(5, 7), 10) - 1;
+            if (mIdx >= 0 && mIdx < 12) monthly[mIdx] += r.salesAmount;
+          }
+        });
+        return {
+          label: reg,
+          data: monthly,
+          backgroundColor: PALETTE[i % PALETTE.length],
+          borderRadius: 3
+        };
+      });
+
+      const ctx = document.getElementById('seasonalityChart').getContext('2d');
+      charts.seasonality = new Chart(ctx, {
+        type: 'bar',
+        data: { labels: MONTH_NAMES, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+            tooltip: {
+              callbacks: { label: c => `${c.dataset.label}: ${fmtCurrency(c.raw)}` }
+            }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false } },
+            y: { stacked: true, grid: { color: tc.grid }, ticks: { callback: v => fmtCurrency(v, true) } }
+          }
+        }
+      });
+    }
+
+    // Visual 4: Region × Product Performance Heatmap
+    function renderHeatmap() {
+      const container = document.getElementById('heatmapContainer');
+      if (!filteredDataset.length) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">No data available for heatmap.</div>`;
+        return;
+      }
+      const regions = [...new Set(filteredDataset.map(d => d.region))].sort();
+      const products = [...new Set(filteredDataset.map(d => d.products))].sort();
+      const matrix = {};
+      let maxVal = 0;
+
+      filteredDataset.forEach(r => {
+        const key = `${r.region}|||${r.products}`;
+        matrix[key] = (matrix[key] || 0) + r.salesAmount;
+        if (matrix[key] > maxVal) maxVal = matrix[key];
+      });
+
+      let html = `<table class="w-full border-separate border-spacing-1.5 text-xs min-w-[680px]">
+        <thead>
+          <tr>
+            <th class="text-left p-2 font-semibold text-slate-500 dark:text-slate-400 w-40">Region \\ Product</th>`;
+      products.forEach(p => {
+        html += `<th class="p-2 font-semibold text-slate-600 dark:text-slate-300 text-center leading-tight">${p}</th>`;
+      });
+      html += `</tr></thead><tbody>`;
+
+      regions.forEach(reg => {
+        html += `<tr><td class="p-2 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">${reg}</td>`;
+        products.forEach(p => {
+          const val = matrix[`${reg}|||${p}`] || 0;
+          const intensity = maxVal > 0 ? val / maxVal : 0;
+          const alpha = val === 0 ? 0.04 : 0.12 + intensity * 0.82;
+          const textColor = intensity > 0.55 ? 'text-white' : 'text-slate-800 dark:text-slate-100';
+          html += `<td title="${reg} × ${p}: ${fmtCurrency(val)}"
+            class="hm-cell rounded-xl p-2.5 text-center font-semibold tabular-nums cursor-default ${textColor}"
+            style="background-color: rgba(79, 70, 229, ${alpha.toFixed(2)});">
+            ${val > 0 ? fmtCurrency(val, true) : '—'}
+          </td>`;
+        });
+        html += `</tr>`;
+      });
+
+      html += `</tbody></table>`;
+      container.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 8. AUTOMATED EXECUTIVE INSIGHTS
+    // =========================================================================
+    function renderInsights() {
+      const grid = document.getElementById('insightsGrid');
+      if (!filteredDataset.length) {
+        grid.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-6">Adjust filters or upload data to generate insights.</div>`;
+        return;
+      }
+
+      const totalSales = filteredDataset.reduce((s, r) => s + r.salesAmount, 0);
+
+      // 1. Momentum / Trend
+      const sortedDates = [...filteredDataset].sort((a, b) => a.orderDate.localeCompare(b.orderDate));
+      const mid = Math.floor(sortedDates.length / 2);
+      const h1 = sortedDates.slice(0, mid).reduce((s, r) => s + r.salesAmount, 0);
+      const h2 = sortedDates.slice(mid).reduce((s, r) => s + r.salesAmount, 0);
+      const momPct = h1 > 0 ? ((h2 - h1) / h1) * 100 : 0;
+
+      // 2. Concentration Risk (Top Product Share)
+      const prodMap = {};
+      filteredDataset.forEach(r => prodMap[r.products] = (prodMap[r.products] || 0) + r.salesAmount);
+      const topProd = Object.entries(prodMap).sort((a, b) => b[1] - a[1])[0];
+      const topProdShare = totalSales ? (topProd[1] / totalSales) * 100 : 0;
+
+      // 3. Best & Worst Month
+      const mMap = {};
+      filteredDataset.forEach(r => {
+        const mk = r.orderDate.slice(0, 7);
+        mMap[mk] = (mMap[mk] || 0) + r.salesAmount;
+      });
+      const mEntries = Object.entries(mMap).sort((a, b) => b[1] - a[1]);
+      const bestM = mEntries[0];
+      const worstM = mEntries[mEntries.length - 1];
+
+      // 4. Champion Region × Product Pair
+      const pairMap = {};
+      filteredDataset.forEach(r => {
+        const k = `${r.region} • ${r.products}`;
+        pairMap[k] = (pairMap[k] || 0) + r.salesAmount;
+      });
+      const champPair = Object.entries(pairMap).sort((a, b) => b[1] - a[1])[0];
+
+      // 5. Outlier Deals (IQR)
+      const outliers = filteredDataset.filter(r => r.salesAmount > outlierThresholdHigh);
+
+      const cards = [
+        {
+          title: 'Momentum',
+          badge: momPct >= 0 ? 'Positive' : 'Softening',
+          badgeCls: momPct >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+          body: `Revenue shifted <strong>${momPct >= 0 ? '+' : ''}${momPct.toFixed(1)}%</strong> in the second half of the selected period compared to the first half.`
+        },
+        {
+          title: 'Concentration Risk',
+          badge: topProdShare > 35 ? 'Elevated' : 'Balanced',
+          badgeCls: topProdShare > 35 ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+          body: `<strong>${topProd[0]}</strong> accounts for <strong>${topProdShare.toFixed(1)}%</strong> of total filtered revenue (${fmtCurrency(topProd[1], true)}).`
+        },
+        {
+          title: 'Best vs Worst Month',
+          badge: 'Seasonality',
+          badgeCls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+          body: `Peak: <strong>${bestM[0]}</strong> (${fmtCurrency(bestM[1], true)}).<br/>Low: <strong>${worstM[0]}</strong> (${fmtCurrency(worstM[1], true)}).`
+        },
+        {
+          title: 'Champion Pair',
+          badge: 'Top Combo',
+          badgeCls: 'bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+          body: `<strong>${champPair[0]}</strong> leads all intersections at <strong>${fmtCurrency(champPair[1], true)}</strong> total sales.`
+        },
+        {
+          title: 'Outlier Deals (IQR)',
+          badge: `${outliers.length} Detected`,
+          badgeCls: outliers.length > 0 ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+          body: outliers.length > 0
+            ? `${outliers.length} order(s) exceeded the upper IQR threshold (${fmtCurrency(outlierThresholdHigh)}). Flagged in table.`
+            : `All transactions fall within normal IQR statistical bounds.`
+        }
+      ];
+
+      grid.innerHTML = cards.map(c => `
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-800 dark:text-slate-100">${c.title}</span>
+            <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${c.badgeCls}">${c.badge}</span>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">${c.body}</p>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 9. TABBED TABLES: RAW TRANSACTIONS & SUMMARY PIVOT
+    // =========================================================================
+    function renderRawTable() {
+      const sorted = [...filteredDataset].sort((a, b) => {
+        let va = a[sortCol], vb = b[sortCol];
+        if (sortCol === 'salesAmount') return sortDir === 'asc' ? va - vb : vb - va;
+        return sortDir === 'asc' ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+      });
+
+      const totalPages = Math.max(1, Math.ceil(sorted.length / rowsPerPage));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * rowsPerPage;
+      const pageRows = sorted.slice(start, start + rowsPerPage);
+
+      const tbody = document.getElementById('rawTableBody');
+      if (!pageRows.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-slate-400">No matching transactions found.</td></tr>`;
+      } else {
+        tbody.innerHTML = pageRows.map(r => {
+          const isOutlier = r.salesAmount > outlierThresholdHigh;
+          return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+            <td class="px-5 py-3 tabular-nums font-medium text-slate-700 dark:text-slate-200">${r.orderDate}</td>
+            <td class="px-5 py-3 text-slate-600 dark:text-slate-300">${r.region}</td>
+            <td class="px-5 py-3 text-slate-600 dark:text-slate-300">${r.products}</td>
+            <td class="px-5 py-3 text-right font-semibold tabular-nums text-slate-900 dark:text-white">${fmtCurrency(r.salesAmount)}</td>
+            <td class="px-5 py-3 text-center">
+              ${isOutlier
+                ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Outlier</span>`
+                : `<span class="text-slate-300 dark:text-slate-600">—</span>`}
+            </td>
+          </tr>`;
+        }).join('');
+      }
+
+      document.getElementById('tableMetaText').textContent = `Showing ${pageRows.length} of ${sorted.length} rows`;
+      document.getElementById('pageInfoText').textContent = `Page ${currentPage} of ${totalPages}`;
+      document.getElementById('prevPageBtn').disabled = currentPage <= 1;
+      document.getElementById('nextPageBtn').disabled = currentPage >= totalPages;
+    }
+
+    function renderPivotTable() {
+      const container = document.getElementById('pivotTableView');
+      if (!filteredDataset.length) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">No data for pivot summary.</div>`;
+        return;
+      }
+      const regions = [...new Set(filteredDataset.map(d => d.region))].sort();
+      const products = [...new Set(filteredDataset.map(d => d.products))].sort();
+      const colTotals = {};
+      let grandTotal = 0;
+
+      let html = `<table class="w-full text-xs border-collapse min-w-[680px]">
+        <thead class="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase text-[11px] font-semibold">
+          <tr>
+            <th class="px-4 py-2.5 text-left">Region</th>`;
+      products.forEach(p => {
+        colTotals[p] = 0;
+        html += `<th class="px-3 py-2.5 text-right">${p}</th>`;
+      });
+      html += `<th class="px-4 py-2.5 text-right text-indigo-600 dark:text-indigo-400">Row Total</th></tr></thead><tbody class="divide-y divide-slate-100 dark:divide-slate-800">`;
+
+      regions.forEach(reg => {
+        let rowTotal = 0;
+        html += `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40"><td class="px-4 py-2.5 font-semibold">${reg}</td>`;
+        products.forEach(p => {
+          const sum = filteredDataset
+            .filter(r => r.region === reg && r.products === p)
+            .reduce((s, r) => s + r.salesAmount, 0);
+          rowTotal += sum;
+          colTotals[p] += sum;
+          html += `<td class="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">${sum ? fmtCurrency(sum) : '—'}</td>`;
+        });
+        grandTotal += rowTotal;
+        html += `<td class="px-4 py-2.5 text-right font-bold tabular-nums text-slate-900 dark:text-white">${fmtCurrency(rowTotal)}</td></tr>`;
+      });
+
+      html += `<tr class="bg-slate-50 dark:bg-slate-800/70 font-bold">
+        <td class="px-4 py-3 text-indigo-600 dark:text-indigo-400">Column Total</td>`;
+      products.forEach(p => {
+        html += `<td class="px-3 py-3 text-right tabular-nums">${fmtCurrency(colTotals[p])}</td>`;
+      });
+      html += `<td class="px-4 py-3 text-right tabular-nums text-indigo-600 dark:text-indigo-400">${fmtCurrency(grandTotal)}</td></tr></tbody></table>`;
+      container.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 10. CSV EXPORT HELPERS
+    // =========================================================================
+    function downloadCSV(rows, filename) {
+      const header = 'order date,region,products,sales amount\n';
+      const body = rows.map(r => `${r.orderDate},"${r.region.replace(/"/g, '""')}","${r.products.replace(/"/g, '""')}",${r.salesAmount}`).join('\n');
+      const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    function bindEvents() {
+      // Theme Toggle
+      const toggleTheme = () => {
+        document.documentElement.classList.toggle('dark');
+        renderAllCharts();
+      };
+      document.getElementById('themeToggleDesktop').addEventListener('click', toggleTheme);
+      document.getElementById('themeToggleMobile').addEventListener('click', toggleTheme);
+
+      // File Input & Drag/Drop
+      const fileInput = document.getElementById('fileInput');
+      const dropZone = document.getElementById('dropZone');
+      fileInput.addEventListener('change', (e) => handleFileUpload(e.target.files[0]));
+      dropZone.addEventListener('click', () => fileInput.click());
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drop-active');
+        });
+      });
+      dropZone.addEventListener('drop', (e) => handleFileUpload(e.dataTransfer.files[0]));
+
+      // Header Buttons
+      document.getElementById('downloadSampleBtn').addEventListener('click', () => {
+        downloadCSV(generateSampleData(), 'pulsebi_sample_sales_data.csv');
+        showToast('Sample CSV downloaded.');
+      });
+      document.getElementById('exportFilteredBtn').addEventListener('click', () => {
+        downloadCSV(filteredDataset, 'pulsebi_filtered_sales.csv');
+        showToast(`Exported ${filteredDataset.length} filtered rows.`);
+      });
+      document.getElementById('resetSampleBtn').addEventListener('click', () => {
+        rawDataset = generateSampleData();
+        currentDatasetName = 'Sample Data (2025–2026)';
+        populateSlicers();
+        resetFilterInputs();
+        applyFilters();
+        showToast('Dashboard reset to sample dataset.');
+      });
+
+      // Dropdown Toggles
+      const setupDropdown = (btnId, menuId, wrapId) => {
+        document.getElementById(btnId).addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.getElementById(menuId).classList.toggle('hidden');
+        });
+        document.addEventListener('click', (e) => {
+          if (!document.getElementById(wrapId).contains(e.target)) {
+            document.getElementById(menuId).classList.add('hidden');
+          }
+        });
+      };
+      setupDropdown('regionDropdownBtn', 'regionDropdownMenu', 'regionDropdownWrapper');
+      setupDropdown('productDropdownBtn', 'productDropdownMenu', 'productDropdownWrapper');
+
+      // Filter Inputs
+      ['filterStartDate', 'filterEndDate', 'filterSearch', 'filterMinSales', 'filterMaxSales'].forEach(id => {
+        document.getElementById(id).addEventListener('input', applyFilters);
+      });
+
+      // Clear Filters
+      document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+        resetFilterInputs();
+        applyFilters();
+        showToast('All filters cleared.');
+      });
+
+      // Quick Timeframe Pills
+      document.querySelectorAll('.tf-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const range = btn.dataset.range;
+          setActivePill('.tf-pill', range);
+          const dates = rawDataset.map(d => d.orderDate).sort();
+          if (!dates.length) return;
+          const maxDate = new Date(dates[dates.length - 1]);
+          let start = new Date(dates[0]);
+          if (range === 'ytd') start = new Date(`${maxDate.getFullYear()}-01-01`);
+          else if (range === '90d') start = new Date(maxDate.getTime() - 90 * 86400000);
+          else if (range === '30d') start = new Date(maxDate.getTime() - 30 * 86400000);
+          document.getElementById('filterStartDate').value = start.toISOString().slice(0, 10);
+          document.getElementById('filterEndDate').value = maxDate.toISOString().slice(0, 10);
+          applyFilters();
+        });
+      });
+
+      // Granularity Pills
+      document.querySelectorAll('.gran-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          granularity = btn.dataset.gran;
+          setActivePill('.gran-pill', granularity);
+          renderTrendChart(getThemeColors());
+        });
+      });
+
+      // Sorting
+      document.querySelectorAll('.sort-th').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.sort;
+          if (sortCol === col) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+          else { sortCol = col; sortDir = 'asc'; }
+          renderRawTable();
+        });
+      });
+
+      // Pagination
+      document.getElementById('rowsPerPageSelect').addEventListener('change', (e) => {
+        rowsPerPage = parseInt(e.target.value, 10);
+        currentPage = 1;
+        renderRawTable();
+      });
+      document.getElementById('prevPageBtn').addEventListener('click', () => { currentPage--; renderRawTable(); });
+      document.getElementById('nextPageBtn').addEventListener('click', () => { currentPage++; renderRawTable(); });
+
+      // Tabs
+      const rawBtn = document.getElementById('tabRawBtn');
+      const pivotBtn = document.getElementById('tabPivotBtn');
+      const rawView = document.getElementById('rawTableView');
+      const pivotView = document.getElementById('pivotTableView');
+      rawBtn.addEventListener('click', () => {
+        rawView.classList.remove('hidden');
+        pivotView.classList.add('hidden');
+        rawBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 text-white transition';
+        pivotBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+      });
+      pivotBtn.addEventListener('click', () => {
+        pivotView.classList.remove('hidden');
+        rawView.classList.add('hidden');
+        pivotBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 text-white transition';
+        rawBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition';
+      });
+    }
+
+    // Boot on load
+    window.addEventListener('DOMContentLoaded', () => {
+      rawDataset = generateSampleData();
+      bindEvents();
+      populateSlicers();
+      resetFilterInputs();
+      applyFilters();
+    });
+  </script>
+</body>
+</html>
